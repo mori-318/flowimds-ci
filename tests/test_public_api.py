@@ -1,7 +1,6 @@
 """Tests that describe the public package API exports."""
 
 import flowimds
-
 from flowimds.pipeline import Pipeline, PipelineResult
 from flowimds.steps import (
     BinarizeStep,

@@ -1,6 +1,5 @@
 """Rotate step implementation."""
 
-from typing import Union
 import math
 
 import cv2
@@ -8,7 +7,7 @@ import numpy as np
 
 from flowimds.steps.base import PipelineStep, ensure_image_has_spatial_dims
 
-Number = Union[int, float]
+Number = int | float
 
 
 class RotateStep(PipelineStep):

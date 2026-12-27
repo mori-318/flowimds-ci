@@ -3,8 +3,8 @@
 import importlib
 import shutil
 import sys
+from collections.abc import Callable, Generator
 from pathlib import Path
-from typing import Callable, Generator
 
 import pytest
 

@@ -1,10 +1,9 @@
 """Pipeline result container with save functionality."""
 
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
 import os
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass, field
 from pathlib import Path
-from threading import Lock
 from typing import cast
 
 from tqdm import tqdm
@@ -36,6 +35,12 @@ class PipelineResult:
     settings: PipelineSettings
     processed_images: list[ProcessedImage]
     source_root: Path | None
+    _run_failure_count: int = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        """Remember how many failures came from the run rather than from saves."""
+
+        self._run_failure_count = len(self.failed_files)
 
     def save(
         self,
@@ -52,6 +57,9 @@ class PipelineResult:
         if not self.processed_images:
             return
 
+        self.output_mappings.clear()
+        del self.failed_files[self._run_failure_count :]
+
         destination_root = Path(output_path)
         destination_root.mkdir(parents=True, exist_ok=True)
 
@@ -61,11 +69,6 @@ class PipelineResult:
             source_root = Path(input_setting)
 
         used_names: set[str] = set()
-        used_names_lock = Lock()
-
-        def _allocate_filename(base_name: str) -> str:
-            with used_names_lock:
-                return self._ensure_unique_name(base_name, used_names)
 
         def _resolve_destination(index: int, source: Path | None) -> Path:
             if (
@@ -77,18 +80,17 @@ class PipelineResult:
                 relative_path = source.relative_to(source_root)
                 return destination_root / relative_path
             if source is not None:
-                filename = _allocate_filename(source.name)
+                filename = self._ensure_unique_name(source.name, used_names)
             else:
-                filename = _allocate_filename(f"image_{index}.png")
+                filename = self._ensure_unique_name(f"image_{index}.png", used_names)
             return destination_root / filename
 
         def _persist(
-            index: int, processed: ProcessedImage
+            index: int, processed: ProcessedImage, destination_path: Path
         ) -> tuple[bool, OutputMapping | str]:
             source = processed.input_path
             image = processed.image
 
-            destination_path = _resolve_destination(index, source)
             destination_path.parent.mkdir(parents=True, exist_ok=True)
 
             if write_image(str(destination_path), image):
@@ -120,12 +122,16 @@ class PipelineResult:
             if progress_bar is not None:
                 progress_bar.update(1)
 
-        tasks = list(enumerate(self.processed_images, start=1))
+        # Destinations are resolved up front so names do not depend on thread timing.
+        tasks = [
+            (index, processed, _resolve_destination(index, processed.input_path))
+            for index, processed in enumerate(self.processed_images, start=1)
+        ]
 
         try:
             if worker_count <= 1 or total <= 1:
-                for index, processed in tasks:
-                    success, result = _persist(index, processed)
+                for index, processed, destination in tasks:
+                    success, result = _persist(index, processed, destination)
                     if success:
                         mapping = cast(OutputMapping, result)
                         self.output_mappings.append(mapping)
@@ -136,8 +142,11 @@ class PipelineResult:
             else:
                 with ThreadPoolExecutor(max_workers=worker_count) as executor:
                     future_to_payload = {
-                        executor.submit(_persist, index, processed): (index, processed)
-                        for index, processed in tasks
+                        executor.submit(_persist, index, processed, destination): (
+                            index,
+                            processed,
+                        )
+                        for index, processed, destination in tasks
                     }
                     for future in as_completed(future_to_payload):
                         index, processed = future_to_payload[future]

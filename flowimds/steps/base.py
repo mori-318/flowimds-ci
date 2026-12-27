@@ -1,6 +1,7 @@
 """Protocol and helper utilities for pipeline steps."""
 
-from typing import Protocol, Sequence
+from collections.abc import Sequence
+from typing import Protocol
 
 import cv2
 import numpy as np

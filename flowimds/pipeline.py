@@ -1,16 +1,15 @@
 """Pipeline orchestration for image processing."""
 
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import contextmanager
 import os
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from time import perf_counter
-from typing import Callable, Iterable
 
 import numpy as np
 from tqdm import tqdm
 
-from flowimds.models import OutputMapping, PipelineSettings, ProcessedImage
+from flowimds.models import PipelineSettings, ProcessedImage
 from flowimds.result import PipelineResult
 from flowimds.steps import PipelineStep
 from flowimds.utils.image_discovery import IMAGE_SUFFIXES, collect_image_paths
@@ -61,9 +60,10 @@ class Pipeline:
             recursive: Whether to traverse the input directory recursively.
 
         Exactly one of ``input_path``, ``input_paths``, or ``input_arrays`` may be
-        provided. When none are provided, the instance-level ``input_path`` is used.
+        provided.
         """
         self._recursive = recursive
+        self._input_path = None
 
         self._validate_input_selection(
             input_path=input_path,
@@ -237,7 +237,6 @@ class Pipeline:
         failed_files: list[str] = []
 
         paths = list(image_paths)
-        total = len(paths)
         for index, image_path in enumerate(paths, start=1):
             success, processed = self._process_single_image(image_path)
             if success and processed is not None:
@@ -255,32 +254,26 @@ class Pipeline:
         worker_count: int,
         progress_tracker: Callable[[int], None],
     ) -> tuple[list[ProcessedImage], list[str]]:
-        """Process images in parallel using a thread pool."""
+        """Process images in parallel and return results in input order."""
 
         processed_images: list[ProcessedImage] = []
         failed_files: list[str] = []
 
         paths = list(image_paths)
-        total = len(paths)
-        completed = 0
 
         with ThreadPoolExecutor(max_workers=worker_count) as executor:
-            future_to_path = {
-                executor.submit(self._process_single_image, path): path
-                for path in paths
-            }
-            for future in as_completed(future_to_path):
-                image_path = future_to_path[future]
-                try:
-                    success, processed = future.result()
-                except Exception:  # pragma: no cover - defensive
-                    success, processed = False, None
-                if success and processed is not None:
-                    processed_images.append(processed)
-                else:
-                    failed_files.append(str(image_path))
-                completed += 1
+            futures = [
+                executor.submit(self._process_single_image, path) for path in paths
+            ]
+            for completed, _ in enumerate(as_completed(futures), start=1):
                 progress_tracker(completed)
+
+        for path, future in zip(paths, futures, strict=True):
+            success, processed = future.result()
+            if success and processed is not None:
+                processed_images.append(processed)
+            else:
+                failed_files.append(str(path))
 
         failed_files = list(dict.fromkeys(failed_files))
         return processed_images, failed_files
@@ -365,63 +358,13 @@ class Pipeline:
             transformed = step.apply(transformed)
         return transformed
 
-    def _collect_image_paths(self) -> list[Path]:
-        """Collect eligible image paths from the input directory."""
-
-        if self._input_path is None:
-            msg = "input_path must be provided to collect image paths."
-            raise ValueError(msg)
-
-        return collect_image_paths(
-            self._input_path,
-            recursive=self._recursive,
-            suffixes=IMAGE_SUFFIXES,
-        )
-
-    def _resolve_image_paths(
-        self,
-        explicit_paths: Iterable[Path | str] | None,
-    ) -> list[Path]:
-        """Return image paths gathered from arguments or ``input_path``."""
-
-        if explicit_paths is not None:
-            return [Path(path) for path in explicit_paths]
-        if self._input_path is None:
-            msg = "input_path must be provided to use run()."
-            raise ValueError(msg)
-        return self._collect_image_paths()
-
-    @contextmanager
-    def _temporary_io_overrides(
-        self,
-        input_path: Path | str | None,
-        output_path: Path | str | None,
-    ):
-        """Temporarily override ``input_path``/``output_path`` during a run."""
-
-        original_input_path = self._input_path
-        original_output_path = self._output_path
-
-        if input_path is not None:
-            self._input_path = Path(input_path)
-        if output_path is not None:
-            self._output_path = Path(output_path)
-
-        try:
-            yield
-        finally:
-            self._input_path = original_input_path
-            self._output_path = original_output_path
-
     def _determine_source_root(self, image_paths: list[Path]) -> Path | None:
         """Return a base directory used to preserve structure on save."""
 
-        if self._input_path is not None:
-            return self._input_path
         if not image_paths:
             return None
         try:
-            common = os.path.commonpath([path.resolve() for path in image_paths])
+            common = os.path.commonpath([path.resolve().parent for path in image_paths])
         except ValueError:
             return None
         return Path(common)

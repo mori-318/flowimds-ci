@@ -5,13 +5,12 @@ synthetic images. Run it whenever the fixture assets need to be recreated
 (e.g., after a clean checkout).
 """
 
+from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Iterable, Sequence
 
 import numpy as np
 
 from flowimds.utils.image_io import write_image
-
 
 TESTS_ROOT = Path(__file__).resolve().parent.parent / "tests"
 DATA_ROOT = TESTS_ROOT / "data"
