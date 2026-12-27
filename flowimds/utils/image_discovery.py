@@ -1,8 +1,7 @@
 """Helper functions for discovering image files within directories."""
 
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable
-
 
 IMAGE_SUFFIXES: set[str] = {".png", ".jpg", ".jpeg"}
 

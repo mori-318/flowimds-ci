@@ -1,8 +1,8 @@
 """Tests describing the behaviour of ``RotateStep``."""
 
+import cv2
 import numpy as np
 import pytest
-import cv2
 
 from flowimds.steps import RotateStep
 

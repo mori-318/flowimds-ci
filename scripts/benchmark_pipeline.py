@@ -2,19 +2,18 @@
 
 import argparse
 import math
-import re
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 import os
-from pathlib import Path
+import re
 import shutil
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from pathlib import Path
 from time import perf_counter
-from typing import Callable, Iterable
 
 import numpy as np
+import pipeline_old
 
 from flowimds.pipeline import Pipeline
-import flowimds.pipeline_old as pipeline_old
 from flowimds.steps import (
     BinarizeStep,
     DenoiseStep,

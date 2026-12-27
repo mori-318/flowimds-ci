@@ -1,9 +1,10 @@
 """Pipeline core implementation prior to version 0.2.0."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
-from typing import Iterable, TypedDict
+from typing import TypedDict
 
 import numpy as np
 
