@@ -45,6 +45,7 @@ dev = [
     "mypy>=1.19.1",
     "pip-audit>=2.10.0",
     "pytest>=8.4.2",
+    "pytest-cov>=6.0.0",
     "ruff>=0.14.3",
     "black>=24.10.0",
     "build>=1.2.2",
@@ -86,7 +87,7 @@ indent-width = 4
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "W"]
+select = ["E", "W", "F", "I", "B", "UP", "SIM"]
 
 [tool.mypy]
 python_version = "3.12"
