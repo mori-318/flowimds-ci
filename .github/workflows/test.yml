@@ -1,0 +1,32 @@
+name: Test and Coverage
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Install dependencies
+        run: uv sync --locked --group dev
+      - name: Run tests with branch coverage
+        run: >-
+          uv run pytest --cov=flowimds --cov-branch
+          --cov-report=term-missing --cov-report=html
+          --cov-fail-under=90
+      - name: Write coverage to the job summary
+        if: ${{ !cancelled() }}
+        run: uv run coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+      - name: Store the HTML report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-html
+          path: htmlcov/
